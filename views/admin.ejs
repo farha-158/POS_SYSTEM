@@ -1,0 +1,219 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+    <meta charset="UTF-8">
+    <title>عرض المنتجات</title>
+    <link rel="stylesheet" href="/bootstrap/css/bootstrap.rtl.min.css">
+    <style>
+        #searchInput {
+            font-size: 1.2rem;
+            text-align: center;
+            letter-spacing: 2px;
+        }
+        #message {
+            transition: all 0.3s ease-in-out;
+        }
+    </style>
+</head>
+<body class="bg-light">
+
+<!-- Navbar -->
+<%- include('parts/navbar') %>
+
+<!-- Main Content -->
+<div class="container py-5">
+    <h2 class="mb-4 text-center">📦 البحث عن المنتج بالباركود</h2>
+
+    <!-- 🔍 حقل البحث -->
+    <div class="input-group mb-4 w-50 mx-auto">
+        <input 
+            type="text" 
+            id="searchInput" 
+            class="form-control border-primary" 
+            placeholder="✍️ امسح الباركود هنا..." 
+            oninput="debouncedBarcodeSearch()" 
+            autofocus
+        />
+        <button class="btn btn-secondary" onclick="clearSearch()">عرض الكل</button>
+    </div>
+
+    <!-- جدول المنتجات -->
+    <div class="table-responsive">
+        <table id="table" class="table table-bordered table-striped bg-white text-center align-middle">
+            <thead class="table-light">
+                <tr>
+                    <th>الاسم</th>
+                    <th>الباركود</th>
+                    <th>السعر</th>
+                    <th>تعديل</th>
+                    <th>حذف</th>
+                </tr>
+            </thead>
+            <tbody id="productTableBody">
+                <tr><td colspan="5" class="text-center text-secondary">⏳ جاري التحميل...</td></tr>
+            </tbody>
+        </table>
+    </div>
+
+    <p id="message" class="text-center fw-bold mt-4"></p>
+</div>
+
+<script src="/bootstrap/js/bootstrap.bundle.min.js"></script>
+
+<script>
+    const message = document.getElementById('message');
+    const searchInput = document.getElementById('searchInput');
+
+    // 🧠 دالة تأخير لمنع كثرة الطلبات (Debounce)
+    let debounceTimer;
+    function debouncedBarcodeSearch() {
+        clearTimeout(debounceTimer);
+        debounceTimer = setTimeout(() => {
+            const barcode = searchInput.value.trim();
+            if (barcode.length >= 5) { // تأكد أن الإدخال منطقي
+                fetchProducts(barcode);
+            }
+        }, 300); // تأخير بسيط
+    }
+
+    // 🛒 جلب المنتجات بالباركود فقط
+    async function fetchProducts(barcode = "all") {
+        const tableBody = document.getElementById("productTableBody");
+        tableBody.innerHTML = `<tr><td colspan="5" class="text-center text-secondary">⏳ جاري التحميل...</td></tr>`;
+        message.textContent = "";
+
+        try {
+            const res = await fetch(`/admin?barcode=${encodeURIComponent(barcode)}`, {
+                method: 'POST',
+                headers: {
+                    'Content-Type': 'application/json'
+                }
+            });
+
+            const result = await res.json();
+            tableBody.innerHTML = "";
+
+            if (result.status === "success") {
+                const products = result.data.products;
+
+                if (products.length === 0) {
+                    message.className = "text-warning fw-bold";
+                    message.textContent = '⚠️ لا يوجد منتج مطابق لهذا الباركود';
+                    return;
+                }
+
+                products.forEach(p => {
+                    const row = document.createElement("tr");
+                    row.innerHTML = `
+                        <td>${p.name}</td>
+                        <td>${p.barcode}</td>
+                        <td>
+                            <input type="number" id="price-${p._id}" class="form-control form-control-sm d-inline-block w-auto" min="1" value="${parseFloat(p.price).toFixed(2)}"> ج
+                        </td>
+                        <td>
+                            <button onclick="savePrice('${p._id}')" class="btn btn-success btn-sm">💾 حفظ</button>
+                        </td>
+                        <td>
+                            <button onclick="deletePrice('${p._id}','${p.name}')" class="btn btn-danger btn-sm">🗑️ حذف</button>
+                        </td>
+                    `;
+                    tableBody.appendChild(row);
+                });
+
+            } else {
+                message.className = "text-danger fw-bold";
+                message.textContent = '❌ فشل في جلب البيانات';
+            }
+
+        } catch (err) {
+            console.error(err);
+            message.className = "text-danger fw-bold";
+            message.textContent = '❌ حدث خطأ في الاتصال بالسيرفر';
+        }
+
+        // ⏱️ إخفاء الرسالة بعد 3 ثواني
+        setTimeout(() => {
+            message.textContent = '';
+        }, 3000);
+    }
+
+    async function savePrice(id) {
+        const priceInput = document.getElementById(`price-${id}`);
+        const price = priceInput.value;
+
+        try {
+            const res = await fetch("/admin/save", {
+                method: "POST",
+                headers: {
+                    "Content-Type": "application/x-www-form-urlencoded"
+                },
+                body: new URLSearchParams({ id, price })
+            });
+
+            const result = await res.json();
+
+            if (result.status === "success") {
+                message.className = "text-success fw-bold";
+                message.textContent = '✅ تم حفظ السعر بنجاح';
+                fetchProducts();
+            } else {
+                message.className = "text-danger fw-bold";
+                message.textContent = '❌ ' + result.message;
+            }
+
+        } catch (err) {
+            console.error(err);
+            message.className = "text-danger fw-bold";
+            message.textContent = '❌ ' + err.message;
+        }
+
+        setTimeout(() => { message.textContent = ''; }, 3000);
+    }
+
+    async function deletePrice(id, name) {
+        const confirmed = confirm(`⚠️ هل تريد حذف "${name}"؟`);
+        if (!confirmed) return;
+
+        try {
+            const res = await fetch("/admin/delete", {
+                method: "POST",
+                headers: {
+                    "Content-Type": "application/x-www-form-urlencoded"
+                },
+                body: new URLSearchParams({ id })
+            });
+
+            const result = await res.json();
+
+            if (result.status === "success") {
+                message.className = "text-success fw-bold";
+                message.textContent = '🗑️ تم الحذف بنجاح';
+                fetchProducts();
+            } else {
+                message.className = "text-danger fw-bold";
+                message.textContent = '❌ ' + result.message;
+            }
+
+        } catch (err) {
+            console.error(err);
+            message.className = "text-danger fw-bold";
+            message.textContent = '❌ ' + err.message;
+        }
+
+        setTimeout(() => { message.textContent = ''; }, 3000);
+    }
+
+    function clearSearch() {
+        searchInput.value = '';
+        fetchProducts("all");
+    }
+
+    // 🛫 تحميل أولي
+    fetchProducts("all");
+    setInterval(() => {
+        location.reload(); // يعمل Reload للصفحة
+        }, 3 * 60 * 1000); // 3 دقائق = 3 * 60 * 1000 ملي ثانية
+</script>
+
+</body>
+</html>

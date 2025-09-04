@@ -1,0 +1,124 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Admin - إضافة منتج</title>
+    <link rel="stylesheet" href="/bootstrap/css/bootstrap.rtl.min.css">
+</head>
+<body class="bg-light">
+
+    <!-- Navbar -->
+    <%- include('parts/navbar') %>
+
+    <!-- Main Content -->
+    <div class="container py-5">
+        <h2 class="mb-4 text-center">➕ إضافة منتج جديد</h2>
+
+        <form id="productForm" class="bg-white p-4 rounded shadow-sm mx-auto" style="max-width: 500px;">
+            <div class="mb-3 input-group">
+                <span class="input-group-text">📦</span>
+                <input type="text" name="name" id="name" class="form-control" placeholder="اسم المنتج" required>
+            </div>
+
+            <div class="mb-3 input-group">
+                <span class="input-group-text">🔢</span>
+                <input type="text" name="barcode" id="barcode" class="form-control" placeholder="الباركود" required>
+            </div>
+
+            <div class="mb-3 input-group">
+                <span class="input-group-text">💰</span>
+                <input type="number" name="price" id="price" min="1" class="form-control" placeholder="السعر" required>
+            </div>
+
+            <button type="submit" class="btn btn-primary w-100 fw-bold fs-5">➕ إضافة المنتج</button>
+        </form>
+
+        <p id="message" class="text-center mt-3 fw-bold"></p>
+    </div>
+
+    <script src="/bootstrap/js/bootstrap.bundle.min.js"></script>
+
+    <!-- ✅ تسهيل التنقل بين الخانات -->
+    <script>
+        window.onload = () => {
+            document.getElementById('name').focus();
+
+            document.getElementById('barcode').addEventListener('keydown', function (e) {
+                if (e.key === 'Enter') {
+                    e.preventDefault();
+                    document.getElementById('price').focus();
+                }
+            });
+
+            document.getElementById('price').addEventListener('keydown', function (e) {
+                if (e.key === 'Enter') {
+                    e.preventDefault();
+                    document.getElementById('productForm').requestSubmit();
+                }
+            });
+        };
+    </script>
+
+    <!-- ✅ إرسال النموذج والتعامل مع الرسائل -->
+    <script>
+        const form = document.getElementById('productForm');
+        const message = document.getElementById('message');
+
+        form.addEventListener('submit', async (e) => {
+            e.preventDefault();
+
+            const formData = new FormData(form);
+
+            const data = {
+                name: formData.get('name'),
+                barcode: formData.get('barcode'),
+                price: formData.get('price')
+            };
+
+            try {
+                const response = await fetch('/admin/add-product', {
+                    method: 'POST',
+                    headers: {
+                        'Content-Type': 'application/json'
+                    },
+                    body: JSON.stringify(data)
+                });
+
+                const result = await response.json();
+
+                if (result.status === 'success') {
+                    message.classList.remove('text-danger');
+                    message.classList.add('text-success');
+                    message.textContent = '✅ تم إضافة المنتج بنجاح!';
+                    form.reset();
+                    document.getElementById('name').focus();
+                } else {
+                    message.classList.remove('text-success');
+                    message.classList.add('text-danger');
+                    message.textContent = '❌ ' + (result.message || result.errors?.[0]?.msg || 'حدث خطأ ما');
+                }
+
+                // 🕒 إخفاء الرسالة بعد 4 ثواني
+                setTimeout(() => {
+                    message.textContent = '';
+                    message.classList.remove('text-success', 'text-danger');
+                }, 4000);
+
+            } catch (err) {
+                message.classList.remove('text-success');
+                message.classList.add('text-danger');
+                message.textContent = '❌ خطأ في الاتصال: ' + err.message;
+
+                setTimeout(() => {
+                    message.textContent = '';
+                    message.classList.remove('text-success', 'text-danger');
+                }, 4000);
+            }
+        });
+        setInterval(() => {
+            location.reload(); // يعمل Reload للصفحة
+        }, 3 * 60 * 1000); // 3 دقائق = 3 * 60 * 1000 ملي ثانية
+    </script>
+</body>
+</html>
